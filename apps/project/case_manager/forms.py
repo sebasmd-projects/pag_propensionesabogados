@@ -18,7 +18,7 @@ from datetime import date
 
 from django import forms
 from django.db.models import Q
-from django.forms import inlineformset_factory
+from django.forms import BaseInlineFormSet, inlineformset_factory
 from django.utils.translation import gettext_lazy as _
 
 from . import choices
@@ -344,6 +344,16 @@ class CaseForm(BootstrapFormMixin, forms.ModelForm):
             raise forms.ValidationError(message)
         return data
 
+    def clean_outcome(self):
+        """
+        Sin valor en el envio, el resultado se queda como esta.
+
+        El resultado es un dato nuevo y no todo cliente del formulario lo
+        manda (integraciones, pruebas antiguas): omitirlo no debe devolver un
+        asunto ganado a «pendiente».
+        """
+        return self.cleaned_data.get('outcome') or self.instance.outcome
+
     notify_stage_change = forms.BooleanField(
         label=_('Email the client if the stage changes'),
         required=False,
@@ -354,6 +364,8 @@ class CaseForm(BootstrapFormMixin, forms.ModelForm):
     )
 
     def configure_fields(self):
+        self.fields['outcome'].required = False
+        self.fields['outcome'].choices = choices.Outcome.choices
         if not self.is_bound and not self.instance._state.adding:
             service, subtype, second = choices.restore_classification(
                 self.instance.service, self.instance.subtype, self.instance.second_subtype,
@@ -462,7 +474,7 @@ class CaseForm(BootstrapFormMixin, forms.ModelForm):
         fields = (
             'client', 'service', 'procedure', 'area', 'subtype',
             'second_subtype', 'service_other', 'procedure_other', 'area_other',
-            'subtype_other', 'second_subtype_other', 'stage', 'instance', 'is_active',
+            'subtype_other', 'second_subtype_other', 'stage', 'outcome', 'instance', 'is_active',
             'case_number', 'court', 'city',
             'sector', 'entity', 'administrative_case_number',
             'administrative_city',
@@ -537,6 +549,12 @@ class CaseFinanceForm(BootstrapFormMixin, forms.ModelForm):
         )
         litis = mandate == choices.Mandate.CONTINGENCY
         payment = mandate == choices.Mandate.PAYMENT
+        # Con el asunto ganado, la cuota litis con porcentaje ya es un valor
+        # por cobrar y admite abonos como la de valor fijo.
+        won = (
+            self.data.get('outcome') if self.is_bound
+            else self.instance.outcome
+        ) == choices.Outcome.WON
         self.is_payment = payment
         self.initial['payment_history'] = self.instance.payment_history or (
             [{'kind': 'payment', 'amount': self.instance.paid_amount,
@@ -553,7 +571,7 @@ class CaseFinanceForm(BootstrapFormMixin, forms.ModelForm):
             'contingency_percentage': litis,
             'contingency_value': litis,
             'agreed_fee': payment,
-            'paid_amount': litis and str(percentage) == '0',
+            'paid_amount': litis and (str(percentage) == '0' or won),
             'show_in_dashboard': not self.is_free,
         }.items():
             self.fields[name].flow_hidden = not visible
@@ -657,10 +675,36 @@ class CaseFinanceForm(BootstrapFormMixin, forms.ModelForm):
 #: El dinero va pegado a su asunto, igual que en el admin: un importe sin su
 #: modalidad delante no se puede revisar. `max_num=1` porque la relacion es
 #: uno a uno y el formset no deberia ofrecer un segundo.
+class BaseCaseFinanceFormSet(BaseInlineFormSet):
+    """
+    El bloque del dinero ve el asunto **tal y como se esta editando**.
+
+    Django solo pone el `case_id` en cada bloque; leer `finance.case` iria a
+    la base y veria el resultado (ganado / no ganado) anterior, no el que se
+    acaba de elegir en este mismo envio. Como el resultado cambia que cifras
+    son expectativa, deuda o abono, hay que dar el objeto en memoria.
+    """
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        for finance in queryset:
+            finance.case = self.instance
+        return queryset
+
+    def _construct_form(self, i, **kwargs):
+        # Debe ir **antes** de crear el formulario: `BootstrapFormMixin` toca
+        # `self.errors` en su `__init__`, asi que la validacion (y el
+        # `clean()` del modelo) corre al construirlo, no despues.
+        if i >= self.initial_form_count():
+            kwargs.setdefault('instance', CaseFinanceModel(case=self.instance))
+        return super()._construct_form(i, **kwargs)
+
+
 CaseFinanceFormSet = inlineformset_factory(
     CaseModel,
     CaseFinanceModel,
     form=CaseFinanceForm,
+    formset=BaseCaseFinanceFormSet,
     extra=1,
     max_num=1,
     can_delete=False,

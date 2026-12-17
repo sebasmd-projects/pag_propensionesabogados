@@ -166,10 +166,10 @@ class SoftDeleteAdminMixin:
 class CaseAdmin(SoftDeleteAdminMixin, CaseManagerAdminMixin, admin.ModelAdmin):
     inlines = [CaseFinanceInline]
     list_display = (
-        'client', 'service', 'stage', 'is_active',
+        'client', 'service', 'stage', 'outcome', 'is_active',
         'paz_y_salvo_authorized', 'updated',
     )
-    list_filter = (DeletedFilter, 'service', 'procedure', 'area', 'stage', 'is_active')
+    list_filter = (DeletedFilter, 'service', 'procedure', 'area', 'stage', 'outcome', 'is_active')
     search_fields = (
         'client__identification', 'client__full_name', 'case_number',
         'administrative_case_number', 'police_case_number',
@@ -181,7 +181,7 @@ class CaseAdmin(SoftDeleteAdminMixin, CaseManagerAdminMixin, admin.ModelAdmin):
             'fields': (
                 'client', 'service', 'procedure', 'area', 'subtype',
                 'second_subtype', 'service_other', 'procedure_other', 'area_other',
-                'subtype_other', 'second_subtype_other', 'stage', 'instance', 'is_active',
+                'subtype_other', 'second_subtype_other', 'stage', 'outcome', 'instance', 'is_active',
             ),
         }),
         (_('Ordinary process'), {

@@ -1,0 +1,4 @@
+{% load i18n %}{% comment %}
+  El resultado del asunto (ganado / no ganado) como insignia. El pendiente no
+  se pinta: es el estado normal y solo haria ruido. Espera `case`.
+{% endcomment %}{% if case.outcome == 'WON' %}<span class="badge text-bg-success" data-outcome="WON"><i class="bi bi-trophy me-1"></i>{% trans "Won" %}</span>{% elif case.outcome == 'LOST' %}<span class="badge text-bg-secondary" data-outcome="LOST"><i class="bi bi-x-circle me-1"></i>{% trans "Not won" %}</span>{% endif %}

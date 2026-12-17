@@ -1,0 +1,5 @@
+{% load i18n %}{% comment %}
+  El resultado del asunto para el cliente: solo de asuntos finalizados.
+  Ganado en verde; no ganado en gris neutro (no es un aviso de error).
+  Espera `case`.
+{% endcomment %}{% if case.public_outcome == 'WON' %}<span class="badge text-bg-success" data-portal-outcome="WON">{% trans "Won" %}</span>{% elif case.public_outcome == 'LOST' %}<span class="badge text-bg-secondary" data-portal-outcome="LOST">{% trans "Not won" %}</span>{% endif %}

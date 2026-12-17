@@ -6,6 +6,8 @@
     box.hidden = !visible;
     box.classList.toggle('d-none', !visible);
   };
+  const outcome = document.querySelector('select[name="outcome"]');
+  const lostNote = document.querySelector('[data-outcome-lost-note]');
   document.querySelectorAll('select[name$="-mandate"]').forEach(mandate => {
     const prefix = mandate.name.slice(0, -'mandate'.length);
     const moneyField = name => document.getElementsByName(prefix + name)[0];
@@ -53,7 +55,13 @@
       const litis = mandate.value === 'Cuota litis';
       const payment = mandate.value === 'Modalidad de pago';
       const free = ['Ad honorem', 'Curaduría'].includes(mandate.value);
-      const fixed = litis && percentage.value === '0';
+      const won = !!outcome && outcome.value === 'WON';
+      const lost = !!outcome && outcome.value === 'LOST';
+      // Con el asunto ganado la cuota litis con porcentaje es un valor por
+      // cobrar y admite abonos; no ganado la deja en 0 sin borrar el valor.
+      const fixed = litis && (percentage.value === '0' || won);
+      const noPercentageRule = litis && percentage.value !== '0';
+      if (lostNote) show(lostNote, lost && noPercentageRule);
       const visibility = {contingency_percentage: litis, contingency_value: litis,
         agreed_fee: payment, paid_amount: fixed};
       Object.entries(visibility).forEach(([name, visible]) => {
@@ -63,7 +71,7 @@
         input.disabled = free;
         show(column(input), !free && (visible || (!changed && input.classList.contains('is-invalid'))));
       });
-      document.querySelector(`label[for="${value.id}"]`).textContent = fixed ? 'Valor fijo cerrado' : 'Valor esperado / expectativa';
+      document.querySelector(`label[for="${value.id}"]`).textContent = fixed ? (won && percentage.value !== '0' ? 'Valor ganado (por cobrar)' : 'Valor fijo cerrado') : 'Valor esperado / expectativa';
       value.disabled = free || (litis && percentage.value === '');
       show(column(moneyField('show_in_dashboard')), !free);
       show(mandate.closest('.card').querySelector('[data-contingency-help]'), litis);
@@ -77,9 +85,12 @@
         ? `${mandate.value}: servicio gratuito. Sin honorarios, pagos ni saldo por cobrar.`
         : payment || fixed
         ? `Total del contrato: ${currency(agreed)} · Total pagado: ${currency(paid)} · Saldo pendiente: ${currency(Math.max(0, agreed - paid))}`
+        : lost && litis
+        ? `No ganado: la expectativa de ${currency(agreed)} cuenta como $ 0 (el valor se conserva).`
         : `Expectativa: ${currency(agreed)}`;
     };
     mandate.addEventListener('change', () => updateFinance(true));
+    if (outcome) outcome.addEventListener('change', () => updateFinance());
     percentage.addEventListener('change', () => updateFinance(true));
     ['contingency_value', 'agreed_fee', 'paid_amount'].forEach(name => moneyField(name).addEventListener('input', () => updateFinance()));
     const addRow = kind => {

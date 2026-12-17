@@ -54,3 +54,49 @@ class FinishedCaseTests(TestCase):
         response = identificarse(self.client)
         self.assertNotContains(response, 'bi-check-circle-fill me-1')
         self.assertContains(response, 'aria-current="step"')
+
+
+class PortalOutcomeTests(TestCase):
+    """«Resultado»: solo para asuntos finalizados y con resultado."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.person = ClientModel.objects.create(
+            identification='16484186', full_name='Carlos Prueba',
+            email='cliente16484186@example.test')
+
+    def setUp(self):
+        cache.clear()
+
+    def portal(self, **kwargs):
+        defaults = dict(client=self.person, service=Service.JUDICIAL,
+                        stage=Stage.FINISHED)
+        defaults.update(kwargs)
+        CaseModel.objects.create(**defaults)
+        return identificarse(self.client)
+
+    def test_ganado_finalizado_con_paz_y_salvo_todo_en_verde(self):
+        response = self.portal(outcome='WON', paz_y_salvo_authorized=True)
+        self.assertContains(response, 'data-portal-outcome="WON"')
+        self.assertContains(response, 'text-bg-success" data-portal-outcome')
+        self.assertContains(response, 'Settlement letter available')
+        self.assertContains(response, 'alert alert-success')
+        self.assertContains(response, 'bi-check-circle-fill me-1')
+        self.assertNotContains(response, 'aria-current="step"')
+
+    def test_no_ganado_es_neutro_no_rojo(self):
+        response = self.portal(outcome='LOST')
+        self.assertContains(response, 'text-bg-secondary" data-portal-outcome="LOST"')
+        self.assertNotContains(response, 'data-portal-outcome="WON"')
+        self.assertNotContains(response, 'text-bg-danger')
+
+    def test_pendiente_no_se_muestra(self):
+        response = self.portal(outcome='PENDING')
+        self.assertNotContains(response, 'data-portal-outcome')
+
+    def test_en_curso_con_resultado_no_se_muestra(self):
+        for outcome in ('WON', 'LOST'):
+            with self.subTest(outcome=outcome):
+                CaseModel.objects.all().delete()
+                response = self.portal(outcome=outcome, stage=Stage.IN_PROGRESS)
+                self.assertNotContains(response, 'data-portal-outcome')

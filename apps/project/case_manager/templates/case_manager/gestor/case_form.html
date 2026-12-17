@@ -50,6 +50,13 @@
           {% include 'case_manager/gestor/partials/field.html' with field=form.second_subtype %}
           {% include 'case_manager/gestor/partials/field.html' with field=form.second_subtype_other %}
           {% include 'case_manager/gestor/partials/field.html' with field=form.stage %}
+          {% include 'case_manager/gestor/partials/field.html' with field=form.outcome %}
+          {# Aviso sin bloqueo: lo pinta payment_form.js al elegir «No ganado». #}
+          <div class="col-12" data-outcome-lost-note hidden>
+            <div class="alert alert-warning small mb-0" role="status">
+              <i class="bi bi-info-circle me-1"></i>{% trans "Marking the case as not won makes its contingency expectation count as 0. The amounts are kept, so you can revert this." %}
+            </div>
+          </div>
           {% include 'case_manager/gestor/partials/field.html' with field=form.instance %}
           {% include 'case_manager/gestor/partials/field.html' with field=form.is_active %}
         </div>

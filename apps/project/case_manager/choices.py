@@ -193,6 +193,21 @@ class Stage(models.IntegerChoices):
     FINISHED = 5, _('Finalizado')
 
 
+class Outcome(models.TextChoices):
+    """
+    El resultado del asunto para el despacho: ganado o no ganado.
+
+    Es **independiente de la etapa**: una etapa dice por donde va el tramite
+    y el resultado dice como salio. Cambia el dinero --una expectativa de cuota
+    litis se convierte en deuda si se gana y se anula si se pierde--, no el
+    avance que ve el cliente.
+    """
+
+    PENDING = 'PENDING', _('Pendiente')
+    WON = 'WON', _('Ganado')
+    LOST = 'LOST', _('No ganado')
+
+
 #: Subtipo segun el area: el ``SUBTIPOS`` del JavaScript **anterior**.
 #:
 #: Ya no alimenta ningun desplegable --la cadena aprobada es servicio ->

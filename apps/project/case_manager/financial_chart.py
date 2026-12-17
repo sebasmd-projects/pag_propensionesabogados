@@ -9,7 +9,6 @@ from datetime import date, datetime, timedelta
 
 from django.utils import timezone
 
-from .choices import Mandate
 
 
 SERIES = (
@@ -44,19 +43,15 @@ def _events(finances, today):
     events = []
     for finance in finances:
         baseline = finance.start_date or _created_date(finance) or today
-        if finance.mandate == Mandate.PAYMENT:
-            agreed = finance.agreed_fee
-            expectation = 0
-        elif finance.mandate == Mandate.CONTINGENCY:
-            agreed = finance.contingency_value if finance.contingency_percentage == 0 else 0
-            expectation = finance.contingency_value if finance.contingency_percentage > 0 else 0
-        else:
-            agreed = expectation = 0
+        # Las mismas reglas que el resto del panel, incluido el resultado del
+        # asunto: una cuota litis ganada es valor por cobrar, y no ganada vale 0.
+        agreed = finance.agreed
+        expectation = finance.expectation
 
         if agreed:
             events.extend((
                 (baseline, 'agreed', agreed),
-                (baseline, 'balance', max(0, agreed - finance.paid_amount)),
+                (baseline, 'balance', finance.balance),
             ))
         if expectation:
             events.append((baseline, 'expectation', expectation))

@@ -522,6 +522,27 @@ class CaseModel(SoftDeleteModel):
         default=choices.Stage.DOCUMENTS_RECEIVED
     )
 
+    outcome = models.CharField(
+        _('outcome'),
+        max_length=10,
+        choices=choices.Outcome.choices,
+        default=choices.Outcome.PENDING,
+        db_index=True,
+        help_text=_(
+            'Won: a contingency expectation becomes money owed. Not won: the '
+            'expectation counts as 0 (the amounts are kept, so it can be '
+            'reverted). Fixed fees are owed in every case.'
+        )
+    )
+
+    outcome_at = models.DateTimeField(
+        _('outcome set at'),
+        null=True,
+        blank=True,
+        editable=False,
+        help_text=_('When the outcome was last marked as won or not won.')
+    )
+
     instance = models.CharField(
         _('current stage / instance'),
         max_length=100,
@@ -639,6 +660,31 @@ class CaseModel(SoftDeleteModel):
 
     objects = LiveCaseManager()
 
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        instance = super().from_db(db, field_names, values)
+        # El resultado tal y como estaba en la base, para saber en `save()` si
+        # cambio y poner `outcome_at` sin que cada pantalla tenga que
+        # acordarse (formulario, admin, shell).
+        instance._loaded_outcome = instance.__dict__.get('outcome')
+        return instance
+
+    def save(self, *args, **kwargs):
+        loaded = getattr(self, '_loaded_outcome', choices.Outcome.PENDING)
+        if loaded is None:
+            loaded = self.outcome
+        update_fields = kwargs.get('update_fields')
+        if self.outcome != loaded and (
+                update_fields is None or 'outcome' in update_fields):
+            self.outcome_at = (
+                None if self.outcome == choices.Outcome.PENDING
+                else timezone.now()
+            )
+            if update_fields is not None:
+                kwargs['update_fields'] = set(update_fields) | {'outcome_at'}
+        super().save(*args, **kwargs)
+        self._loaded_outcome = self.outcome
+
     @property
     def detail_rows(self) -> list[tuple[str, str]]:
         """
@@ -719,6 +765,20 @@ class CaseModel(SoftDeleteModel):
             self.stage == choices.Stage.FINISHED
             and self.paz_y_salvo_authorized
         )
+
+    @property
+    def public_outcome(self) -> str:
+        """
+        El resultado que se le ensena al cliente: solo si el asunto termino.
+
+        Un asunto en marcha con el resultado ya anotado (porque el despacho
+        lo adelanto) **no** lo ensena: el resultado se comunica al cerrar, no
+        antes. `Pendiente` tampoco: no hay nada que decir.
+        """
+        if (self.stage == choices.Stage.FINISHED
+                and self.outcome != choices.Outcome.PENDING):
+            return self.outcome
+        return ''
 
     @property
     def paz_y_salvo_subject(self) -> str:
@@ -898,37 +958,49 @@ class CaseModel(SoftDeleteModel):
         ]
 
 
+#: El resultado del asunto (`CaseModel.outcome`) cambia la lectura de la cuota
+#: litis con porcentaje: pendiente es una expectativa, ganada pasa a ser un
+#: valor por cobrar y no ganada vale 0. Los honorarios fijos no dependen de el.
+#: Estas reglas son el espejo en consulta de las propiedades de
+#: `CaseFinanceModel` (`agreed`, `paid`, `expectation`): si se toca una, se
+#: toca la otra.
+_PENDING_OUTCOME = Q(case__outcome=choices.Outcome.PENDING)
+_WON_OUTCOME = Q(case__outcome=choices.Outcome.WON)
+_LOST_OUTCOME = Q(case__outcome=choices.Outcome.LOST)
+
+#: Cuota litis cuyo valor esta cerrado: la de porcentaje 0 (valor fijo) y la
+#: ganada, cuya expectativa ya es un derecho de cobro.
+_CLOSED_CONTINGENCY = Q(mandate=choices.Mandate.CONTINGENCY) & (
+    Q(contingency_percentage=0) | _WON_OUTCOME
+)
+
 #: Las reglas de categoria, sueltas para poder combinarlas: `debtors()` las
 #: suma, `unclassified()` las resta. Una sola definicion por regla, para que el
 #: cuadro y la red que lo cierra no puedan discrepar.
 _DEBTOR = (
     Q(mandate=choices.Mandate.PAYMENT, agreed_fee__gt=F('paid_amount'))
-    | Q(
-        mandate=choices.Mandate.CONTINGENCY,
-        contingency_percentage=0,
-        contingency_value__gt=F('paid_amount'),
-    )
+    | (_CLOSED_CONTINGENCY & Q(contingency_value__gt=F('paid_amount')))
 )
 _EXPECTATION = Q(
     mandate=choices.Mandate.CONTINGENCY,
     contingency_percentage__gt=0,
     contingency_value__gt=0,
-)
+) & _PENDING_OUTCOME
+#: Cuota litis con porcentaje perdida: no es expectativa, ni deuda, ni esta
+#: «sin rellenar». Se conserva el valor para poder revertir, y cuenta como 0.
+_LOST_CONTINGENCY = Q(
+    mandate=choices.Mandate.CONTINGENCY, contingency_percentage__gt=0,
+) & _LOST_OUTCOME
 _PAID_IN_FULL = (
     Q(mandate=choices.Mandate.PAYMENT, agreed_fee__lte=F('paid_amount'))
     & (Q(agreed_fee__gt=0) | Q(paid_amount__gt=0))
 ) | (
-    Q(
-        mandate=choices.Mandate.CONTINGENCY,
-        contingency_percentage=0,
-        contingency_value__lte=F('paid_amount'),
-    )
+    _CLOSED_CONTINGENCY
+    & Q(contingency_value__lte=F('paid_amount'))
     & (Q(contingency_value__gt=0) | Q(paid_amount__gt=0))
 )
-_FIXED_NOT_OWED = Q(
-    mandate=choices.Mandate.CONTINGENCY,
-    contingency_percentage=0,
-    contingency_value__lte=F('paid_amount'),
+_FIXED_NOT_OWED = (
+    _CLOSED_CONTINGENCY & Q(contingency_value__lte=F('paid_amount'))
 )
 
 
@@ -1012,6 +1084,7 @@ class CaseFinanceQuerySet(models.QuerySet):
         """
         return self.in_dashboard().exclude(
             _DEBTOR | _EXPECTATION | _PAID_IN_FULL | _FIXED_NOT_OWED
+            | _LOST_CONTINGENCY
             | Q(mandate__in=(
                 choices.Mandate.PRO_BONO, choices.Mandate.GUARDIANSHIP,
             ))
@@ -1039,10 +1112,12 @@ class CaseFinanceQuerySet(models.QuerySet):
         rows = self.in_dashboard()
 
         payment = Q(mandate=choices.Mandate.PAYMENT)
-        fixed = Q(mandate=choices.Mandate.CONTINGENCY, contingency_percentage=0)
+        # «Fija» incluye la cuota litis ganada: ya es un valor por cobrar.
+        fixed = _CLOSED_CONTINGENCY
+        # Solo la que sigue pendiente es expectativa; la perdida cuenta 0.
         expectation = Q(
             mandate=choices.Mandate.CONTINGENCY, contingency_percentage__gt=0
-        )
+        ) & _PENDING_OUTCOME
 
         aggregated = rows.aggregate(
             agreed_payment=Coalesce(
@@ -1116,10 +1191,10 @@ class CaseFinanceQuerySet(models.QuerySet):
         zero = Value(0)
 
         payment = Q(mandate=choices.Mandate.PAYMENT)
-        fixed = Q(mandate=choices.Mandate.CONTINGENCY, contingency_percentage=0)
+        fixed = _CLOSED_CONTINGENCY
         expectation = Q(
             mandate=choices.Mandate.CONTINGENCY, contingency_percentage__gt=0
-        )
+        ) & _PENDING_OUTCOME
 
         rows = (
             self.in_dashboard()
@@ -1255,34 +1330,65 @@ class CaseFinanceModel(TimeStampedModel):
     objects = LiveCaseRelatedManager.from_queryset(CaseFinanceQuerySet)()
 
     @property
-    def is_contingency_expectation(self) -> bool:
-        """
-        Si esta fila es una **expectativa** y no una deuda.
+    def outcome(self) -> str:
+        """El resultado del asunto (pendiente, ganado, no ganado)."""
+        try:
+            return self.case.outcome
+        except CaseModel.DoesNotExist:
+            # Un bloque que se valida antes de que su asunto exista.
+            return choices.Outcome.PENDING
 
-        La regla que mas facil se rompe del modulo: `Cuota litis` al 0 % no es
-        cuota litis, es un valor fijo cerrado.
-        """
+    @property
+    def is_contingency_percentage(self) -> bool:
+        """Cuota litis con porcentaje: la que depende del resultado."""
         return (
             self.mandate == choices.Mandate.CONTINGENCY
             and self.contingency_percentage > 0
         )
 
     @property
+    def is_contingency_expectation(self) -> bool:
+        """
+        Si esta fila es una **expectativa** y no una deuda.
+
+        La regla que mas facil se rompe del modulo: `Cuota litis` al 0 % no es
+        cuota litis, es un valor fijo cerrado.
+
+        El resultado del asunto la mueve: con el asunto **ganado** la
+        expectativa pasa a ser un valor por cobrar (`agreed`), y **no ganado**
+        vale 0. Solo `Pendiente` la deja como expectativa.
+        """
+        return (
+            self.is_contingency_percentage
+            and self.outcome == choices.Outcome.PENDING
+        )
+
+    @property
+    def is_closed_contingency(self) -> bool:
+        """
+        Cuota litis con valor cerrado: fija (0 %) o con porcentaje ganado.
+        """
+        return self.mandate == choices.Mandate.CONTINGENCY and (
+            not self.is_contingency_percentage
+            or self.outcome == choices.Outcome.WON
+        )
+
+    @property
     def agreed(self) -> int:
-        """Lo cerrado con el cliente. Una expectativa no esta cerrada."""
+        """
+        Lo cerrado con el cliente. Una expectativa no esta cerrada, y una
+        cuota litis no ganada tampoco: vale 0 (el valor guardado se conserva).
+        """
         if self.mandate == choices.Mandate.PAYMENT:
             return self.agreed_fee
-        if self.mandate == choices.Mandate.CONTINGENCY:
-            return 0 if self.is_contingency_expectation else self.contingency_value
+        if self.is_closed_contingency:
+            return self.contingency_value
         return 0
 
     @property
     def paid(self) -> int:
-        """Abonos de modalidades de pago y cuotas litis de valor fijo."""
-        if self.mandate == choices.Mandate.PAYMENT or (
-            self.mandate == choices.Mandate.CONTINGENCY
-            and not self.is_contingency_expectation
-        ):
+        """Abonos de modalidades de pago y cuotas litis de valor cerrado."""
+        if self.mandate == choices.Mandate.PAYMENT or self.is_closed_contingency:
             return self.paid_amount
         return 0
 
@@ -1299,13 +1405,17 @@ class CaseFinanceModel(TimeStampedModel):
 
     @property
     def expectation(self) -> int:
-        """Lo que se espera ganar si el pleito sale. No es deuda."""
+        """
+        Lo que se espera ganar si el pleito sale. No es deuda.
+
+        Es 0 si el asunto ya se gano (pasa a ser saldo) o se perdio.
+        """
         return self.contingency_value if self.is_contingency_expectation else 0
 
     @property
     def contingency_kind(self) -> str:
         """
-        De que clase es la cuota litis: fija o por expectativa.
+        De que clase es la cuota litis: fija, por expectativa, ganada o no.
 
         Es la columna «Tipo cuota litis» del cuadro aprobado, y existe porque
         la misma modalidad significa dos cosas distintas segun el porcentaje.
@@ -1315,10 +1425,13 @@ class CaseFinanceModel(TimeStampedModel):
         if self.mandate != choices.Mandate.CONTINGENCY:
             return ''
 
-        return (
-            _('BY EXPECTATION') if self.is_contingency_expectation
-            else _('FIXED')
-        )
+        if not self.is_contingency_percentage:
+            return _('FIXED')
+        if self.outcome == choices.Outcome.WON:
+            return _('WON')
+        if self.outcome == choices.Outcome.LOST:
+            return _('NOT WON')
+        return _('BY EXPECTATION')
 
     @property
     def elapsed(self) -> str:
@@ -1375,7 +1488,8 @@ class CaseFinanceModel(TimeStampedModel):
         if self.mandate == choices.Mandate.CONTINGENCY and self.agreed_fee:
             errors['agreed_fee'] = _('Una cuota litis no admite honorarios pactados.')
         if self.is_contingency_expectation and self.paid_amount:
-            errors['paid_amount'] = _('Solo la cuota litis de valor fijo admite abonos.')
+            errors['paid_amount'] = _(
+                'Solo la cuota litis de valor fijo o ganada admite abonos.')
 
         if errors:
             raise ValidationError(errors)

@@ -2247,3 +2247,33 @@ msgstr "Se eliminarán el cliente y sus %(total)s asuntos"
 #: .\templates\case_manager\gestor\partials\delete_modal.html:4
 msgid "Cerrar"
 msgstr "Cerrar"
+
+msgid "outcome"
+msgstr "resultado"
+
+msgid "outcome set at"
+msgstr "resultado fijado el"
+
+msgid "Won: a contingency expectation becomes money owed. Not won: the expectation counts as 0 (the amounts are kept, so it can be reverted). Fixed fees are owed in every case."
+msgstr "Ganado: la expectativa de cuota litis pasa a ser dinero por cobrar. No ganado: la expectativa cuenta como 0 (los valores se conservan, así que se puede revertir). Los honorarios fijos se deben en todos los casos."
+
+msgid "When the outcome was last marked as won or not won."
+msgstr "Cuándo se marcó por última vez el resultado como ganado o no ganado."
+
+msgid "WON"
+msgstr "GANADA"
+
+msgid "NOT WON"
+msgstr "NO GANADA"
+
+msgid "Won"
+msgstr "Ganado"
+
+msgid "Not won"
+msgstr "No ganado"
+
+msgid "Result"
+msgstr "Resultado"
+
+msgid "Marking the case as not won makes its contingency expectation count as 0. The amounts are kept, so you can revert this."
+msgstr "Al marcar el asunto como no ganado, su expectativa de cuota litis cuenta como 0. Los valores se conservan, así que puedes revertirlo."

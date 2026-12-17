@@ -122,7 +122,9 @@
                   <div class="text-muted small">{{ case.subtype_display }}</div>
                 {% endif %}
               </td>
-              <td>{{ case.get_stage_display }}</td>
+              <td>{{ case.get_stage_display }}
+                {% include 'case_manager/gestor/partials/outcome_badge.html' %}
+              </td>
               <td>{{ case.finance.elapsed|default:"—" }}</td>
               <td>
                 {{ case.finance.get_mandate_display|default:"—" }}

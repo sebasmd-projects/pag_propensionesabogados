@@ -271,6 +271,12 @@
                     {% endcomment %}
                     <dl class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3 mb-0">
                       {% include 'case_manager/partials/field.html' with label=_("Current stage / instance") value=case.public_instance %}
+                      {% if case.public_outcome %}
+                        <div class="col">
+                          <dt class="small text-uppercase text-muted fw-semibold">{% trans "Result" %}</dt>
+                          <dd class="mb-0">{% include 'case_manager/partials/outcome_badge.html' %}</dd>
+                        </div>
+                      {% endif %}
                       {% include 'case_manager/partials/field.html' with label=_("Case number / reference") value=case.public_reference %}
                       {% if case.area %}
                         {% include 'case_manager/partials/field.html' with label=_("Area / case type") value=case.area_display %}
