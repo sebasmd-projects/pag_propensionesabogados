@@ -1,0 +1,92 @@
+{% extends 'case_manager/gestor/base.html' %}
+{% load i18n static case_manager_extras %}
+
+{% block gestor_tables_css %}{% include 'case_manager/gestor/partials/datatables.html' %}{% endblock gestor_tables_css %}
+{% block gestor_tables_js %}{% include 'case_manager/gestor/partials/datatables_js.html' %}{% endblock gestor_tables_js %}
+
+{% block gestor_content %}
+  <div class="card border-0 shadow-sm">
+    <div class="table-responsive">
+      <table class="table align-middle mb-0 w-100" id="tablaArchivados"
+             data-datatable data-dt-order="3 desc"
+             data-dt-empty="{% trans 'There are no archived cases.' %}">
+        <thead>
+          <tr class="text-uppercase small text-muted">
+            <th scope="col">{% trans "Client" %}</th>
+            <th scope="col">{% trans "Service" %}</th>
+            <th scope="col">{% trans "Stage" %}</th>
+            <th scope="col">{% trans "Archived on" %}</th>
+            <th scope="col">{% trans "Settlement letter" %}</th>
+            <th scope="col" class="text-end" data-dt-no-sort>{% trans "Actions" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for case in cases %}
+            <tr>
+              <td data-search="{{ case.client.full_name }} {{ case.client|client_identification_search }}">
+                {{ case.client.full_name }}
+                <div class="text-muted small font-monospace">
+                  {{ case.client|client_identification }}
+                </div>
+              </td>
+              <td>
+                {{ case.service_display }}
+                {% if case.public_reference != "—" %}
+                  <div class="text-muted small">{{ case.public_reference }}</div>
+                {% endif %}
+              </td>
+              <td>
+                <span class="badge text-bg-light">{{ case.get_stage_display }}</span>
+                {% include 'case_manager/gestor/partials/outcome_badge.html' %}
+              </td>
+              <td data-order="{{ case.archived_at|date:'Y-m-d H:i:s' }}">
+                {{ case.archived_at|date:"d/m/Y" }}
+                {% if case.archived_by %}
+                  <div class="text-muted small">{{ case.archived_by.get_username }}</div>
+                {% endif %}
+              </td>
+              <td>
+                {% with doc=case.paz_y_salvo_document %}
+                  {% if not case.paz_y_salvo_authorized or doc is None %}
+                    <span class="badge text-bg-secondary">{% trans "Withheld" %}</span>
+                  {% elif doc.is_certified %}
+                    <span class="badge text-bg-success"><i class="bi bi-patch-check-fill me-1"></i>{% trans "Certified" %}</span>
+                    <div class="text-muted small">{% blocktrans with date=doc.valid_until|date:"d/m/Y" %}Valid until {{ date }}{% endblocktrans %}</div>
+                  {% else %}
+                    <span class="badge text-bg-warning">{{ doc.get_status_display }}</span>
+                    <div class="text-muted small">{% blocktrans with date=doc.valid_until|date:"d/m/Y" %}Valid until {{ date }}{% endblocktrans %}</div>
+                  {% endif %}
+                {% endwith %}
+              </td>
+              <td class="text-end">
+                {% with doc=case.paz_y_salvo_document %}
+                  {% if doc and doc.is_certified and doc.public_copy_file %}
+                    <a href="{% url 'case_manager:paz_y_salvo_download' case.pk %}"
+                       class="btn btn-sm btn-outline-secondary" data-unsaved-skip>
+                      <i class="bi bi-download me-1"></i>{% trans "Settlement letter" %}
+                    </a>
+                  {% endif %}
+                {% endwith %}
+                <a href="{% url 'case_manager:gestor_case_update' case.pk %}"
+                   class="btn btn-sm btn-outline-secondary">
+                  <i class="bi bi-eye me-1"></i>{% trans "View / edit" %}
+                </a>
+                <button type="button" class="btn btn-sm btn-outline-primary"
+                        data-bs-toggle="modal" data-bs-target="#confirmAction"
+                        data-action-url="{% url 'case_manager:gestor_case_unarchive' case.pk %}"
+                        data-action-title="{% trans 'Unarchive the case?' %}"
+                        data-action-button="{% trans 'Yes, unarchive' %}"
+                        data-action-message="{% blocktrans with service=case.service_display client=case.client.full_name %}«{{ service }}» of {{ client }} will go back to the cases list.{% endblocktrans %}">
+                  <i class="bi bi-box-arrow-up me-1"></i>{% trans "Unarchive" %}
+                </button>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if not cases %}
+        <p class="text-muted text-center py-4 mb-0" data-dt-fallback>{% trans "There are no archived cases." %}</p>
+      {% endif %}
+    </div>
+  </div>
+{% endblock gestor_content %}

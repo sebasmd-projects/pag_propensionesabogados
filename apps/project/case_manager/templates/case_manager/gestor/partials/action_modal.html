@@ -1,0 +1,27 @@
+{% load i18n %}
+{% comment %}
+  Confirmacion de una accion que cambia datos (archivar, desarchivar). Un solo
+  dialogo para toda la pantalla, como el de eliminar: el boton que lo abre
+  trae la direccion (`data-action-url`), el titulo, el mensaje y el texto del
+  boton. El envio es un `POST` con CSRF, nunca un enlace.
+{% endcomment %}
+<div class="modal fade" id="confirmAction" tabindex="-1" aria-labelledby="confirmActionTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title" id="confirmActionTitle" data-action-title></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Close' %}"></button></div>
+    <div class="modal-body"><p class="mb-0" data-action-description></p></div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{% trans "Cancel" %}</button>
+      <form method="post" data-action-form>{% csrf_token %}<button type="submit" class="btn btn-primary" data-action-submit></button></form>
+    </div>
+  </div></div>
+</div>
+<script>
+document.getElementById('confirmAction').addEventListener('show.bs.modal', event => {
+  const button = event.relatedTarget;
+  const modal = event.target;
+  modal.querySelector('[data-action-title]').textContent = button.dataset.actionTitle;
+  modal.querySelector('[data-action-description]').textContent = button.dataset.actionMessage;
+  modal.querySelector('[data-action-submit]').textContent = button.dataset.actionButton;
+  modal.querySelector('[data-action-form]').action = button.dataset.actionUrl;
+});
+</script>

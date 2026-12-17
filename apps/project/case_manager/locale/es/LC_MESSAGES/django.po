@@ -2277,3 +2277,87 @@ msgstr "Resultado"
 
 msgid "Marking the case as not won makes its contingency expectation count as 0. The amounts are kept, so you can revert this."
 msgstr "Al marcar el asunto como no ganado, su expectativa de cuota litis cuenta como 0. Los valores se conservan, así que puedes revertirlo."
+
+msgid "archived at"
+msgstr "archivado el"
+
+msgid "archived by"
+msgstr "archivado por"
+
+msgid "Archived cases leave the cases list but stay on the client file and in the client portal. Their money still counts."
+msgstr "Los asuntos archivados salen de la lista de asuntos pero siguen en la ficha del cliente y en el portal. Su dinero sigue contando."
+
+msgid "This settlement letter cannot be withdrawn: the case is archived and the letter is still within its validity period (until %(date)s)."
+msgstr "Este paz y salvo no se puede retirar: el asunto está archivado y el documento sigue dentro de su vigencia (hasta el %(date)s)."
+
+msgid "The settlement letter of an archived case cannot be withdrawn while it is within its validity period."
+msgstr "El paz y salvo de un asunto archivado no se puede retirar mientras esté dentro de su vigencia."
+
+msgid "The case was already archived."
+msgstr "El asunto ya estaba archivado."
+
+msgid "Case archived."
+msgstr "Asunto archivado."
+
+msgid "The settlement letter is not certified yet: %(error)s. It will be retried automatically."
+msgstr "El paz y salvo aún no está certificado: %(error)s. Se reintentará automáticamente."
+
+msgid "Case moved back to the cases list."
+msgstr "El asunto volvió a la lista de asuntos."
+
+msgid "Archived"
+msgstr "Archivado"
+
+msgid "Closed cases: out of the cases list, still on the client file and in the portal."
+msgstr "Asuntos cerrados: fuera de la lista de asuntos, pero siguen en la ficha del cliente y en el portal."
+
+msgid "There are no archived cases."
+msgstr "No hay asuntos archivados."
+
+msgid "Archived on"
+msgstr "Archivado el"
+
+msgid "Valid until %(date)s"
+msgstr "Válido hasta %(date)s"
+
+msgid "Valid until"
+msgstr "Válido hasta"
+
+msgid "View / edit"
+msgstr "Ver / editar"
+
+msgid "Unarchive"
+msgstr "Desarchivar"
+
+msgid "Unarchive the case?"
+msgstr "¿Desarchivar el asunto?"
+
+msgid "Yes, unarchive"
+msgstr "Sí, desarchivar"
+
+msgid "Archive"
+msgstr "Archivar"
+
+msgid "Archive the case?"
+msgstr "¿Archivar el asunto?"
+
+msgid "Yes, archive"
+msgstr "Sí, archivar"
+
+msgid "«%(service)s» of %(client)s will go back to the cases list."
+msgstr "«%(service)s» de %(client)s volverá a la lista de asuntos."
+
+msgid "«%(service)s» of %(client)s will leave this list. The client keeps seeing it in the portal, and its settlement letter is kept for at least two years."
+msgstr "«%(service)s» de %(client)s saldrá de esta lista. El cliente lo sigue viendo en el portal y su paz y salvo se conserva al menos dos años."
+
+msgid "«%(service)s» will go back to the cases list."
+msgstr "«%(service)s» volverá a la lista de asuntos."
+
+msgid "«%(service)s» will leave the cases list. The client keeps seeing it in the portal, and its settlement letter is kept for at least two years."
+msgstr "«%(service)s» saldrá de la lista de asuntos. El cliente lo sigue viendo en el portal y su paz y salvo se conserva al menos dos años."
+
+msgid "archived case: it cannot be withdrawn before this date"
+msgstr "asunto archivado: no se puede retirar antes de esta fecha"
+
+msgid "Archived cases"
+msgstr "Archivados"

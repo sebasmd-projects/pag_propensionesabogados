@@ -7,6 +7,26 @@
   {% if object %}
 <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#confirmDelete" data-delete-url="{% url 'case_manager:gestor_case_delete' object.pk %}" data-delete-message="{% blocktrans with service=object.service_display reference=object.public_reference %}Se eliminará el asunto «{{ service }}» con radicado «{{ reference }}».{% endblocktrans %}">{% trans "Eliminar" %}</button>
 
+    {% if object.is_archived %}
+      <span class="badge text-bg-secondary align-self-center"><i class="bi bi-archive me-1"></i>{% trans "Archived" %}</span>
+      <button type="button" class="btn btn-sm btn-outline-primary" data-unsaved-skip
+              data-bs-toggle="modal" data-bs-target="#confirmAction"
+              data-action-url="{% url 'case_manager:gestor_case_unarchive' object.pk %}"
+              data-action-title="{% trans 'Unarchive the case?' %}"
+              data-action-button="{% trans 'Yes, unarchive' %}"
+              data-action-message="{% blocktrans with service=object.service_display %}«{{ service }}» will go back to the cases list.{% endblocktrans %}">
+        <i class="bi bi-box-arrow-up me-1"></i>{% trans "Unarchive" %}
+      </button>
+    {% else %}
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-unsaved-skip
+              data-bs-toggle="modal" data-bs-target="#confirmAction"
+              data-action-url="{% url 'case_manager:gestor_case_archive' object.pk %}"
+              data-action-title="{% trans 'Archive the case?' %}"
+              data-action-button="{% trans 'Yes, archive' %}"
+              data-action-message="{% blocktrans with service=object.service_display %}«{{ service }}» will leave the cases list. The client keeps seeing it in the portal, and its settlement letter is kept for at least two years.{% endblocktrans %}">
+        <i class="bi bi-archive me-1"></i>{% trans "Archive" %}
+      </button>
+    {% endif %}
     <a class="btn btn-outline-secondary" data-unsaved-skip href="{% url 'case_manager:gestor_case_report' object.pk %}">
       <i class="bi bi-download me-1"></i>Imprimir ficha
     </a>
@@ -184,6 +204,10 @@
           </dd>
           <dt class="col-sm-3">{% trans "Authorized on" %}</dt>
           <dd class="col-sm-9">{{ doc.authorized_at|date:"d/m/Y H:i" }}</dd>
+          {% if not doc.is_revoked %}
+            <dt class="col-sm-3">{% trans "Valid until" %}</dt>
+            <dd class="col-sm-9">{{ doc.valid_until|date:"d/m/Y" }}{% if object.is_archived %} <span class="text-muted">({% trans "archived case: it cannot be withdrawn before this date" %})</span>{% endif %}</dd>
+          {% endif %}
           {% if doc.gea_code %}
             <dt class="col-sm-3">{% trans "gea code" %}</dt>
             <dd class="col-sm-9">{{ doc.gea_code }}</dd>

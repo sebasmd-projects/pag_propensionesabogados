@@ -21,7 +21,7 @@ from django.db.models import Q
 from django.forms import BaseInlineFormSet, inlineformset_factory
 from django.utils.translation import gettext_lazy as _
 
-from . import choices
+from . import choices, paz_y_salvo
 from .identification import nit_check_digit, normalize_number, split_lookup
 from .models import (CaseFinanceModel, CaseModel, CaseNoteModel,
                      ClientModel)
@@ -343,6 +343,21 @@ class CaseForm(BootstrapFormMixin, forms.ModelForm):
                 message = _('El servicio «%(service)s» ya existe para este cliente. ¿Deseas continuar?') % {'service': data['service']}
             raise forms.ValidationError(message)
         return data
+
+    def clean_paz_y_salvo_authorized(self):
+        """
+        En un asunto archivado el paz y salvo no se retira dentro de su
+        vigencia (dos anos): el cliente lo conserva para eso. Aqui aun se ve
+        el valor guardado, porque el modelo se actualiza despues.
+        """
+        authorized = self.cleaned_data.get('paz_y_salvo_authorized')
+        if (not authorized and not self.instance._state.adding
+                and self.instance.paz_y_salvo_authorized):
+            until = paz_y_salvo.revocation_block(self.instance)
+            if until is not None:
+                raise forms.ValidationError(
+                    paz_y_salvo.revocation_block_message(until))
+        return authorized
 
     def clean_outcome(self):
         """

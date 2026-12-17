@@ -8,8 +8,12 @@ emitido. Tambien termina las revocaciones que no se pudieron pedir a gea.
 
     manage.py certify_pending_paz_y_salvo [--case <uuid>] [--force]
 
-Respaldo (cron cada pocos minutos): la certificacion normal corre en linea al
-autorizar o reintentar; esto recoge lo que haya quedado PENDING o FAILED.
+Respaldo (cron cada 12 horas): la certificacion corre en linea al autorizar,
+al archivar el asunto y al reintentar desde la ficha, asi que esto solo recoge
+lo que haya quedado PENDING o FAILED porque gea estaba caido. Linea sugerida
+para el cron de cPanel (ver `docs/OPERACION.md`):
+
+    0 */12 * * * /ruta/al/venv/bin/python /ruta/al/proyecto/manage.py certify_pending_paz_y_salvo >> /ruta/a/logs/certify_paz_y_salvo.log 2>&1
 """
 
 from django.conf import settings

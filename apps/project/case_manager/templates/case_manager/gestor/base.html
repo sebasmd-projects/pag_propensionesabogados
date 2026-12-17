@@ -72,12 +72,19 @@
               <i class="bi bi-folder2-open me-1"></i>{% trans "Cases" %}
             </a>
           </li>
+          <li class="nav-item">
+            <a class="nav-link {% if gestor_section == 'archived' %}active{% endif %}"
+               href="{% url 'case_manager:gestor_archived_list' %}">
+              <i class="bi bi-archive me-1"></i>{% trans "Archived cases" %}
+            </a>
+          </li>
         </ul>
 
         {# Los avisos salen como notificaciones flotantes, desde `raw.html`. #}
 
         {% block gestor_content %}{% endblock gestor_content %}
 {% include 'case_manager/gestor/partials/delete_modal.html' %}
+{% include 'case_manager/gestor/partials/action_modal.html' %}
 
       </div>
     </section>

@@ -30,7 +30,10 @@ def blocked_document(document):
 
 def documents(case, lock=False):
     queryset = PazYSalvoDocumentModel.objects.filter(case_id=case.pk)
-    return list(queryset.select_for_update() if lock else queryset)
+    docs = list(queryset.select_for_update() if lock else queryset)
+    for doc in docs:
+        doc.case = case  # `valid_until` mira si el asunto esta archivado
+    return docs
 
 
 def case_reason(case, cutoff, docs):
@@ -38,6 +41,10 @@ def case_reason(case, cutoff, docs):
         return 'asunto activo o no vencido para el límite elegido'
     if any(blocked_document(doc) for doc in docs):
         return 'paz y salvo certificado sin revocar en gea'
+    # Un asunto archivado conserva su paz y salvo al menos
+    # PAZ_Y_SALVO_MIN_VALIDITY_DAYS: no se purga aunque este eliminado.
+    if case.archived_at is not None and any(doc.is_within_validity for doc in docs):
+        return 'asunto archivado con paz y salvo dentro de su vigencia'
     return ''
 
 

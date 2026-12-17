@@ -25,6 +25,10 @@
     <dl class="verificacionDatosPS">
       <dt>{% trans "Issued on" %}</dt>
       <dd>{{ issued_at|date:"d/m/Y" }}</dd>
+      {% if is_valid and valid_until %}
+        <dt>{% trans "Valid until" %}</dt>
+        <dd>{{ valid_until|date:"d/m/Y" }}</dd>
+      {% endif %}
       <dt>{% trans "Case" %}</dt>
       <dd>{{ short_case_id }}</dd>
       <dt>{% trans "Reference" %}</dt>

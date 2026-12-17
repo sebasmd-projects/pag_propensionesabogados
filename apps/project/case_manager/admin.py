@@ -21,7 +21,7 @@ responsable y reportes gerenciales historicos.
 
 import os
 
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.db import transaction
 from django.urls import reverse
 from django.utils.html import format_html
@@ -224,9 +224,23 @@ class CaseAdmin(SoftDeleteAdminMixin, CaseManagerAdminMixin, admin.ModelAdmin):
             change and CaseModel.all_objects.filter(
                 pk=obj.pk, paz_y_salvo_authorized=True).exists()
         )
+        # Dentro de su vigencia, el paz y salvo de un asunto archivado solo lo
+        # retira el superusuario (y queda un aviso en el registro); a los
+        # demas se les deja la casilla como estaba.
+        force = False
+        if (was_authorized and not obj.paz_y_salvo_authorized
+                and paz_y_salvo.revocation_block(
+                    CaseModel.all_objects.get(pk=obj.pk)) is not None):
+            if request.user.is_superuser:
+                force = True
+            else:
+                obj.paz_y_salvo_authorized = True
+                messages.error(request, _(
+                    'The settlement letter of an archived case cannot be '
+                    'withdrawn while it is within its validity period.'))
         with transaction.atomic():
             super().save_model(request, obj, form, change)
-            paz_y_salvo.sync_authorization(obj, was_authorized)
+            paz_y_salvo.sync_authorization(obj, was_authorized, force=force)
 
 
 @admin.register(PazYSalvoDocumentModel)

@@ -115,6 +115,9 @@
                 {% if not case.is_active %}
                   <div><span class="badge text-bg-secondary">{% trans "Inactive" %}</span></div>
                 {% endif %}
+                {% if case.is_archived %}
+                  <div><span class="badge text-bg-secondary" data-archived><i class="bi bi-archive me-1"></i>{% trans "Archived" %}</span></div>
+                {% endif %}
               </td>
               <td>
                 {{ case.area|default:"—" }}

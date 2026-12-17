@@ -419,6 +419,9 @@ class PazYSalvoView(TemplateView):
                 document.authorized_at if document
                 else case.paz_y_salvo_authorized_at or timezone.now()
             )
+            if document is not None:
+                document.case = case
+                context['valid_until'] = timezone.localtime(document.valid_until)
             context['short_case_id'] = str(case.pk)[:8]
             context['reference'] = (
                 document.reference_snapshot if document
@@ -442,6 +445,7 @@ class PazYSalvoView(TemplateView):
                 pk=kwargs['pk'], paz_y_salvo_authorized=True).exists()
         )
         context['issued_at'] = timezone.localtime(document.authorized_at)
+        context['valid_until'] = timezone.localtime(document.valid_until)
         context['short_case_id'] = document.short_case_id
         context['reference'] = document.reference_snapshot
         # El enlace de gea solo si esta certificado y vigente: no se manda a

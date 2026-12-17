@@ -176,7 +176,11 @@ class GestorDashboardView(GestorRequiredMixin, TemplateView):
             clients=Count('pk'),
             active_clients=Count('pk', filter=Q(is_active=True)),
         )
-        context['cases'] = CaseModel.objects.aggregate(
+        # Contadores de asuntos en marcha: los archivados no cuentan aqui.
+        # Ojo: el **dinero** si (`CaseFinanceModel.in_dashboard()` filtra por
+        # `is_active`, no por archivado): lo que un cliente debe lo sigue
+        # debiendo aunque su asunto este archivado.
+        context['cases'] = CaseModel.objects.not_archived().aggregate(
             total=Count('pk'),
             active=Count('pk', filter=Q(is_active=True)),
         )
@@ -381,7 +385,8 @@ class CaseListView(DeletedListMixin, GestorRequiredMixin, ListView):
         if self.request.GET.get('deleted') == 'yes':
             self.cliente = None
             return CaseModel.all_objects.filter(deleted_at__isnull=False).select_related('client').order_by('deleted_at', 'pk')
-        queryset = CaseModel.objects.select_related(
+        # Los archivados tienen su propia pestana: no salen en «Asuntos».
+        queryset = CaseModel.objects.not_archived().select_related(
             'client', 'finance'
         ).annotate(note_count=Count('notes', distinct=True))
 
@@ -644,16 +649,22 @@ class CaseToggleSettlementView(GestorRequiredMixin, View):
     http_method_names = ['post']
 
     def post(self, request, *args, **kwargs):
-        with transaction.atomic():
-            # Bloqueo portable (PostgreSQL, MySQL/MariaDB, SQLite): sin `of=`
-            # y sin `select_related`, que en MySQL bloquearia tambien al cliente.
-            asunto = get_object_or_404(
-                CaseModel.objects.select_for_update(), pk=kwargs['pk'],
-            )
-            if asunto.paz_y_salvo_authorized:
-                paz_y_salvo.revoke(asunto)
-            else:
-                paz_y_salvo.authorize(asunto)
+        try:
+            with transaction.atomic():
+                # Bloqueo portable (PostgreSQL, MySQL/MariaDB, SQLite): sin
+                # `of=` y sin `select_related`, que en MySQL bloquearia
+                # tambien al cliente.
+                asunto = get_object_or_404(
+                    CaseModel.objects.select_for_update(), pk=kwargs['pk'],
+                )
+                if asunto.paz_y_salvo_authorized:
+                    paz_y_salvo.revoke(asunto)
+                else:
+                    paz_y_salvo.authorize(asunto)
+        except paz_y_salvo.RevocationBlocked as error:
+            # Archivado y dentro de su vigencia: no se retira desde aqui.
+            messages.error(request, str(error))
+            return redirect('case_manager:gestor_case_list')
         # Al salir del `atomic` (la vista no es atomica, ver el decorador) se
         # confirma y salta el `on_commit`: la certificacion o la revocacion en
         # gea ya corrio en linea.
@@ -888,6 +899,98 @@ class CaseNoteCreateView(GestorRequiredMixin, CreateView):
                 'gestor_section': 'cases',
             },
         )
+
+
+class ArchivedCaseListView(GestorRequiredMixin, ListView):
+    """
+    Los asuntos archivados: fuera de «Asuntos», con su paz y salvo a mano.
+
+    Archivar no da de baja: el cliente sigue viendo el asunto en el portal y
+    el asunto sigue en su ficha. Aqui se consulta, se desarchiva y se baja el
+    paz y salvo certificado, que se conserva al menos
+    `PAZ_Y_SALVO_MIN_VALIDITY_DAYS`.
+    """
+
+    model = CaseModel
+    template_name = 'case_manager/gestor/archived_list.html'
+    context_object_name = 'cases'
+
+    def get_queryset(self):
+        return (
+            CaseModel.objects.archived()
+            .select_related('client', 'finance', 'archived_by')
+            .prefetch_related(Prefetch(
+                'paz_y_salvo_documents',
+                queryset=PazYSalvoDocumentModel.objects
+                .exclude(status=PazYSalvoDocumentModel.Status.REVOKED)
+                .order_by('-authorized_at'),
+                to_attr='current_documents',
+            ))
+            .order_by('-archived_at', 'pk')
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        for case in context['cases']:
+            document = case.current_documents[0] if case.current_documents else None
+            if document is not None:
+                document.case = case  # evita una consulta por fila
+            case.paz_y_salvo_document = document
+        return context
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class CaseArchiveView(GestorRequiredMixin, View):
+    """
+    Archiva un asunto (`POST` con CSRF).
+
+    No es atomica de punta a punta para que la certificacion en linea del paz
+    y salvo --que `archive()` encola con `on_commit`-- corra al cerrar la
+    transaccion de `archive()` y se pueda contar el resultado en el aviso.
+    """
+
+    http_method_names = ['post']
+
+    def post(self, request, pk):
+        with transaction.atomic():
+            case = get_object_or_404(CaseModel.objects.select_for_update(), pk=pk)
+            was_archived = case.is_archived
+            case.archive(request.user)
+        if was_archived:
+            messages.info(request, _('The case was already archived.'))
+        else:
+            messages.success(request, _('Case archived.'))
+            self._avisar_paz_y_salvo(request, case)
+        return redirect('case_manager:gestor_case_list')
+
+    @staticmethod
+    def _avisar_paz_y_salvo(request, case):
+        if not case.paz_y_salvo_authorized or connection.in_atomic_block:
+            return
+        document = (
+            case.paz_y_salvo_documents
+            .exclude(status=PazYSalvoDocumentModel.Status.REVOKED)
+            .order_by('-authorized_at').first()
+        )
+        if document is not None and not document.is_certified:
+            messages.warning(
+                request,
+                _('The settlement letter is not certified yet: %(error)s. It '
+                  'will be retried automatically.')
+                % {'error': document.last_error or _('no detail available')})
+
+
+class CaseUnarchiveView(GestorRequiredMixin, View):
+    """Devuelve un asunto archivado a «Asuntos» (`POST` con CSRF)."""
+
+    http_method_names = ['post']
+
+    @transaction.atomic
+    def post(self, request, pk):
+        case = get_object_or_404(CaseModel.objects.select_for_update(), pk=pk)
+        case.unarchive()
+        messages.success(request, _('Case moved back to the cases list.'))
+        return redirect('case_manager:gestor_archived_list')
 
 
 class ClientDeleteView(GestorRequiredMixin, View):

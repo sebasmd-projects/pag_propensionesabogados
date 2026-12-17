@@ -418,6 +418,12 @@ GEA_CERT_TIMEOUT = (
 )
 #: Intentos maximos de certificacion por documento antes de rendirse.
 PAZ_Y_SALVO_MAX_ATTEMPTS = env_int('PAZ_Y_SALVO_MAX_ATTEMPTS', 5)
+#: Vigencia minima del paz y salvo, en dias (2 anos). gea no devuelve fecha de
+#: caducidad, asi que se calcula aqui: desde que se certifica (o se autoriza si
+#: aun no esta certificado) y, en un asunto archivado, desde que se archiva.
+#: Mientras dure, el paz y salvo de un asunto archivado no se puede retirar
+#: desde el gestor y la purga no lo borra.
+PAZ_Y_SALVO_MIN_VALIDITY_DAYS = 730
 #: False (por defecto): certificar y revocar en linea, en el request, justo
 #: tras confirmar la transaccion. True: en un hilo daemon (no fiable en
 #: Passenger/cPanel, donde el proceso puede congelarse al responder).

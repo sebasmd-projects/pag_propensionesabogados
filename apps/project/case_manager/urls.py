@@ -14,7 +14,8 @@ no penso.
 from django.urls import path
 from django.utils.translation import gettext_lazy as _
 
-from .gestor import (ClientDeleteView, CaseDeleteView, ClientRestoreView, CaseCreateView, CaseListView, CaseNoteCreateView,
+from .gestor import (ArchivedCaseListView, CaseArchiveView, CaseUnarchiveView,
+                     ClientDeleteView, CaseDeleteView, ClientRestoreView, CaseCreateView, CaseListView, CaseNoteCreateView,
                      CaseNoteVisibilityView, CaseRetryCertificationView,
                      CaseToggleSettlementView, CaseUpdateView, CaseReportView,
                      ClientCreateView, ClientDetailView, ClientListView,
@@ -117,6 +118,29 @@ gestor_urls = [
             }
         ),
         name='gestor_case_list'
+    ),
+    path(
+        'gestor/archivados/',
+        ArchivedCaseListView.as_view(
+            extra_context={
+                'gestor_title': _('Archived cases'),
+                'gestor_subtitle': _(
+                    'Closed cases: out of the cases list, still on the client '
+                    'file and in the portal.'),
+                'gestor_section': 'archived',
+            }
+        ),
+        name='gestor_archived_list'
+    ),
+    path(
+        'gestor/asuntos/<uuid:pk>/archivar/',
+        CaseArchiveView.as_view(),
+        name='gestor_case_archive'
+    ),
+    path(
+        'gestor/asuntos/<uuid:pk>/desarchivar/',
+        CaseUnarchiveView.as_view(),
+        name='gestor_case_unarchive'
     ),
     path(
         'gestor/asuntos/nuevo/',

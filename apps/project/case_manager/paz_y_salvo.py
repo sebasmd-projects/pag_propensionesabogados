@@ -29,7 +29,7 @@ from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import close_old_connections, transaction
 from django.utils import timezone
-from django.utils.translation import gettext as _, override
+from django.utils.translation import gettext as _, gettext_lazy, override
 
 from . import gea_client, paz_y_salvo_pdf
 from .models import CaseModel, PazYSalvoDocumentModel
@@ -131,6 +131,63 @@ def certify_now(document_id, *, force=False):
 # Autorizar y retirar (dentro de una transaccion del llamador)
 # ---------------------------------------------------------------------------
 
+class RevocationBlocked(Exception):
+    """El paz y salvo de un asunto archivado no se puede retirar aun."""
+
+
+REVOCATION_BLOCKED_MESSAGE = gettext_lazy(
+    'This settlement letter cannot be withdrawn: the case is archived and '
+    'the letter is still within its validity period (until %(date)s).'
+)
+
+
+def current_document(case: CaseModel):
+    """El documento vigente (no revocado) del asunto, o `None`."""
+    return (PazYSalvoDocumentModel.objects
+            .filter(case=case).exclude(status=Status.REVOKED)
+            .order_by('-authorized_at').first())
+
+
+def revocation_block(case: CaseModel):
+    """
+    La fecha hasta la que no se puede retirar, o `None` si se puede.
+
+    Solo bloquea en un asunto **archivado** con un documento vigente dentro de
+    su plazo minimo: el archivo existe para que el cliente conserve el paz y
+    salvo. Un asunto en marcha se sigue pudiendo retirar como siempre.
+    """
+    if not case.is_archived:
+        return None
+    document = current_document(case)
+    if document is not None:
+        document.case = case
+        if document.is_within_validity:
+            return document.valid_until
+    return None
+
+
+def revocation_block_message(until) -> str:
+    return str(REVOCATION_BLOCKED_MESSAGE) % {
+        'date': timezone.localtime(until).strftime('%d/%m/%Y')}
+
+
+def on_case_archived(case: CaseModel):
+    """
+    Al archivar: si el paz y salvo esta autorizado y sin certificar, se
+    certifica ya, justo despues de confirmar la transaccion, sin esperar al
+    cron. Es una llamada explicita (no una senal): se ve en `archive()`.
+    """
+    if not case.paz_y_salvo_authorized:
+        return
+    document = current_document(case)
+    if document is None:
+        # Autorizado antes de que existieran los documentos: se emite ahora.
+        authorize(case)
+        return
+    if document.status != Status.CERTIFIED:
+        transaction.on_commit(
+            lambda: start_certification(document.pk, force=True))
+
 def authorize(case: CaseModel) -> PazYSalvoDocumentModel:
     """Autoriza el paz y salvo y encola su certificacion."""
     now = timezone.now()
@@ -157,8 +214,21 @@ def authorize(case: CaseModel) -> PazYSalvoDocumentModel:
     return document
 
 
-def revoke(case: CaseModel):
-    """Retira el paz y salvo y pide la revocacion en gea."""
+def revoke(case: CaseModel, *, force: bool = False):
+    """
+    Retira el paz y salvo y pide la revocacion en gea.
+
+    En un asunto archivado y dentro de su vigencia levanta `RevocationBlocked`,
+    salvo con `force` (solo el superusuario desde el admin, que lo deja en el
+    registro).
+    """
+    until = revocation_block(case)
+    if until is not None:
+        if not force:
+            raise RevocationBlocked(revocation_block_message(until))
+        logger.warning(
+            'Paz y salvo del asunto %s retirado a la fuerza dentro de su '
+            'vigencia (hasta %s).', case.pk, until.isoformat())
     now = timezone.now()
     case.paz_y_salvo_authorized = False
     case.paz_y_salvo_authorized_at = None
@@ -170,7 +240,8 @@ def revoke(case: CaseModel):
         _mark_revoked(document, now)
 
 
-def sync_authorization(case: CaseModel, was_authorized: bool):
+def sync_authorization(case: CaseModel, was_authorized: bool, *,
+                       force: bool = False):
     """
     Para quien guardo `paz_y_salvo_authorized` por otra via (formulario del
     asunto, admin): si la casilla cambio, hace lo mismo que el boton del
@@ -181,7 +252,7 @@ def sync_authorization(case: CaseModel, was_authorized: bool):
     if case.paz_y_salvo_authorized:
         authorize(case)
     else:
-        revoke(case)
+        revoke(case, force=force)
 
 
 def _mark_revoked(document, now):

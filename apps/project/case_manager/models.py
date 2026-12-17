@@ -427,6 +427,14 @@ class CaseQuerySet(models.QuerySet):
         return self.filter(is_active=True, client__is_active=True,
                            deleted_at__isnull=True, client__deleted_at__isnull=True)
 
+    def not_archived(self):
+        """Los asuntos en marcha: lo que lista «Asuntos» en el gestor."""
+        return self.filter(archived_at__isnull=True)
+
+    def archived(self):
+        """Los archivados: siguen vigentes para el cliente, fuera de «Asuntos»."""
+        return self.filter(archived_at__isnull=False)
+
 
 class LiveCaseManager(LiveManager.from_queryset(CaseQuerySet)):
     def get_queryset(self):
@@ -658,7 +666,63 @@ class CaseModel(SoftDeleteModel):
         )
     )
 
+    archived_at = models.DateTimeField(
+        _('archived at'),
+        null=True,
+        blank=True,
+        editable=False,
+        db_index=True,
+        help_text=_(
+            'Archived cases leave the cases list but stay on the client file '
+            'and in the client portal. Their money still counts.'
+        )
+    )
+
+    archived_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='%(app_label)s_%(class)s_archived',
+        editable=False,
+        verbose_name=_('archived by'),
+    )
+
     objects = LiveCaseManager()
+
+    @property
+    def is_archived(self) -> bool:
+        return self.archived_at is not None
+
+    @transaction.atomic
+    def archive(self, actor, at=None):
+        """
+        Archiva el asunto: sale de «Asuntos», sigue en el cliente y el portal.
+
+        **No toca `is_active`**: archivar no es dar de baja. El cliente sigue
+        viendo el asunto y su paz y salvo, y el dinero que se debe se sigue
+        contando (el panel filtra por `is_active`, no por archivado).
+
+        Si el paz y salvo esta autorizado y todavia no certificado, se manda a
+        certificar en cuanto se confirme la transaccion, sin esperar al cron.
+        """
+        if self.archived_at is not None:
+            return
+        self.archived_at = at or timezone.now()
+        self.archived_by = actor
+        self.save(update_fields=['archived_at', 'archived_by', 'updated'])
+
+        from . import paz_y_salvo
+        paz_y_salvo.on_case_archived(self)
+
+    @transaction.atomic
+    def unarchive(self):
+        """Devuelve el asunto a «Asuntos». La vigencia del paz y salvo se conserva."""
+        if self.archived_at is None:
+            return
+        self.archived_at = None
+        self.archived_by = None
+        self.save(update_fields=['archived_at', 'archived_by', 'updated'])
 
     @classmethod
     def from_db(cls, db, field_names, values):
@@ -1744,6 +1808,27 @@ class PazYSalvoDocumentModel(TimeStampedModel):
     @property
     def short_case_id(self) -> str:
         return str(self.case_id)[:8]
+
+    @property
+    def valid_until(self):
+        """
+        Hasta cuando es valido, como minimo (`PAZ_Y_SALVO_MIN_VALIDITY_DAYS`).
+
+        gea no devuelve caducidad, asi que se calcula aqui: desde que se
+        certifico (o se autorizo, si aun no esta certificado) y, si el asunto
+        esta archivado, nunca antes de la fecha de archivo mas esos dias.
+        """
+        days = timedelta(days=settings.PAZ_Y_SALVO_MIN_VALIDITY_DAYS)
+        until = (self.certified_at or self.authorized_at) + days
+        archived_at = self.case.archived_at
+        if archived_at is not None:
+            until = max(until, archived_at + days)
+        return until
+
+    @property
+    def is_within_validity(self) -> bool:
+        """Un documento vigente (no revocado) que aun no llego a su fecha."""
+        return not self.is_revoked and timezone.now() < self.valid_until
 
     @property
     def is_certified(self) -> bool:

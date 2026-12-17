@@ -142,6 +142,14 @@
               <td class="text-end">
 <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#confirmDelete" data-delete-url="{% url 'case_manager:gestor_case_delete' case.pk %}" data-delete-message="{% blocktrans with service=case.service_display reference=case.public_reference %}Se eliminará el asunto «{{ service }}» con radicado «{{ reference }}».{% endblocktrans %}">{% trans "Eliminar" %}</button>
 
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                        data-bs-toggle="modal" data-bs-target="#confirmAction"
+                        data-action-url="{% url 'case_manager:gestor_case_archive' case.pk %}"
+                        data-action-title="{% trans 'Archive the case?' %}"
+                        data-action-button="{% trans 'Yes, archive' %}"
+                        data-action-message="{% blocktrans with service=case.service_display client=case.client.full_name %}«{{ service }}» of {{ client }} will leave this list. The client keeps seeing it in the portal, and its settlement letter is kept for at least two years.{% endblocktrans %}">
+                  <i class="bi bi-archive me-1"></i>{% trans "Archive" %}
+                </button>
                 <a href="{% url 'case_manager:gestor_case_report' case.pk %}" class="btn btn-sm btn-outline-secondary">Imprimir ficha</a>
                 <a href="{% url 'case_manager:gestor_case_update' case.pk %}"
                    class="btn btn-sm btn-outline-secondary">
