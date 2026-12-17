@@ -75,13 +75,13 @@
                data-dt-empty="{% trans 'There are no cases to show.' %}">
           <thead>
             <tr class="text-uppercase small text-muted">
-              <th scope="col">{% trans "Service" %}</th>
+              <th scope="col" data-priority="1">{% trans "Service" %}</th>
               <th scope="col">{% trans "Reference" %}</th>
-              <th scope="col">{% trans "Stage" %}</th>
+              <th scope="col" data-priority="3">{% trans "Stage" %}</th>
               <th scope="col">{% trans "Result" %}</th>
               <th scope="col">{% trans "Last update" %}</th>
               <th scope="col">{% trans "Settlement letter" %}</th>
-              <th scope="col" class="text-end" data-dt-no-sort>{% trans "Action" %}</th>
+              <th scope="col" class="text-end" data-dt-no-sort data-priority="2">{% trans "Action" %}</th>
             </tr>
           </thead>
           <tbody>
@@ -107,7 +107,7 @@
                   {% endif %}
                 </td>
                 <td class="text-end">
-                  <a class="btn btn-primary btn-sm" href="?caso={{ case.pk }}">{% trans "View details" %}</a>
+                  <a class="btn btn-primary btn-sm text-nowrap" href="?caso={{ case.pk }}">{% trans "View details" %}</a>
                 </td>
               </tr>
             {% endfor %}
