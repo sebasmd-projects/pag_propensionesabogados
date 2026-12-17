@@ -28,6 +28,22 @@
   const paneles = [...raiz.querySelectorAll('[data-view-panel]')];
   if (!selector || !botones.length) return;
 
+  // La tabla se creo con su panel oculto (ancho 0): al mostrarla hay que
+  // recalcular anchos y que Responsive decida de nuevo que columnas caben.
+  const recalcular = () => {
+    if (typeof DataTable === 'undefined' || !DataTable.tables) return;
+    const api = DataTable.tables({ visible: true, api: true });
+    api.columns.adjust();
+    if (api.responsive && api.responsive.recalc) api.responsive.recalc();
+  };
+  let pendiente;
+  window.addEventListener('resize', () => {
+    clearTimeout(pendiente);
+    pendiente = setTimeout(() => {
+      if (!raiz.querySelector('[data-view-panel="table"]').hidden) recalcular();
+    }, 150);
+  });
+
   const aplicar = vista => {
     paneles.forEach(panel => { panel.hidden = panel.dataset.viewPanel !== vista; });
     botones.forEach(boton => {
@@ -36,10 +52,7 @@
       boton.setAttribute('aria-pressed', activo ? 'true' : 'false');
     });
     if (vista === 'table') {
-      if (typeof DataTable !== 'undefined' && DataTable.tables) {
-        DataTable.tables({ visible: true, api: true }).columns.adjust();
-      }
-      window.dispatchEvent(new Event('resize'));
+      recalcular();
     }
   };
 

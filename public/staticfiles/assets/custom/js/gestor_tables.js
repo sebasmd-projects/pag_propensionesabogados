@@ -57,6 +57,10 @@
     const estrecha = tabla.hasAttribute('data-dt-compact');
     // Sin botones de exportar, declarado en la propia tabla.
     const sinBotones = tabla.hasAttribute('data-dt-no-buttons');
+    // Sin cuerpo con scroll interno: la tabla crece con sus filas y la pagina
+    // se desplaza (portal del cliente, donde se quiere ver la tabla entera).
+    // Se pagina de diez en diez, como las estrechas.
+    const sinScroll = tabla.hasAttribute('data-dt-no-scroll');
 
     // El texto de tabla vacia es propio de cada tabla (`data-dt-empty`, que
     // pinta Django traducido) y no una fila con `colspan` en el tbody, que
@@ -79,7 +83,7 @@
       language: idioma,
       order,
       columnDefs,
-      pageLength: estrecha ? 10 : 25,
+      pageLength: (estrecha || sinScroll) ? 10 : 25,
       lengthMenu: [10, 25, 50, 100],
       responsive: true,
       // El cuerpo se desplaza por dentro, asi que la cabecera de la tabla
@@ -90,8 +94,10 @@
       //
       // `scrollCollapse` evita lo contrario: una tabla de tres filas no deja
       // medio pantallazo de hueco blanco debajo.
-      scrollY: estrecha ? '40vh' : '80vh',
-      scrollCollapse: true,
+      ...(sinScroll ? {} : {
+        scrollY: estrecha ? '40vh' : '80vh',
+        scrollCollapse: true,
+      }),
       layout: estrecha ? {
         topStart: null,
         topEnd: 'search',
@@ -118,7 +124,7 @@
       },
     });
 
-    if (estrecha) return;
+    if (estrecha || sinScroll) return;
 
     // Cuatro quintos de pantalla es el techo, no la medida. Encima de la
     // tabla hay cabecera del sitio, titulo, pestanas y los botones de
