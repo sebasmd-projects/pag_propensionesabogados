@@ -485,16 +485,22 @@ class VariosAsuntosTests(TestCase):
             paz_y_salvo_authorized=True
         )
 
-        response = self._consultar()
+        self._consultar()
 
+        # El resumen solo ensena la insignia; el enlace esta en el detalle.
+        pension = self.client.get(self.url, {'caso': self.pension.pk})
         self.assertContains(
-            response, reverse('case_manager:paz_y_salvo',
-                              args=[self.pension.pk])
+            pension, reverse('case_manager:paz_y_salvo',
+                             args=[self.pension.pk])
         )
+        conciliacion = self.client.get(
+            self.url, {'caso': self.conciliacion.pk})
         self.assertNotContains(
-            response,
+            conciliacion,
             reverse('case_manager:paz_y_salvo', args=[self.conciliacion.pk]),
         )
+        overview = self.client.get(self.url)
+        self.assertContains(overview, 'Settlement letter available', count=1)
 
     def test_siguen_sin_salir_los_de_otros_clientes(self):
         otro = ClientModel.objects.create(
@@ -556,10 +562,14 @@ class PublicCardFieldsTests(TestCase):
         self.assertEqual(judicial.public_instance, 'Primera instancia')
         self.assertEqual(policiva.public_instance, 'Segunda instancia')
 
-        respuesta = self.consultar()
-
-        self.assertContains(respuesta, 'Primera instancia')
-        self.assertContains(respuesta, 'Segunda instancia')
+        # Con varios asuntos el portal ensena el resumen; el detalle de cada
+        # uno (instancia incluida) sale con `?caso=`.
+        self.consultar()
+        url = reverse('case_manager:public_query')
+        self.assertContains(
+            self.client.get(url, {'caso': judicial.pk}), 'Primera instancia')
+        self.assertContains(
+            self.client.get(url, {'caso': policiva.pk}), 'Segunda instancia')
 
     def test_la_cuota_litis_sale_con_su_porcentaje(self):
         """

@@ -126,7 +126,8 @@ class PublicCaseQueryView(TemplateView):
             except (ValidationError, ValueError):
                 client = None
             if client is not None:
-                return self._mostrar_cliente(client)
+                return self._mostrar_cliente(
+                    client, caso=request.GET.get('caso'))
             request.session.pop(SESSION_CLIENT_KEY, None)
             request.session.pop(SESSION_CLIENT_AUTH_KEY, None)
         return super().get(request, *args, **kwargs)
@@ -316,7 +317,7 @@ class PublicCaseQueryView(TemplateView):
         request.session[SESSION_CLIENT_AUTH_KEY] = 'otp' if otp_verified else 'account'
         return self._mostrar_cliente(client)
 
-    def _mostrar_cliente(self, client):
+    def _mostrar_cliente(self, client, caso=None):
 
         # Sin vigencia: ni tarjeta ni mensaje de credenciales. El codigo era
         # bueno --acaba de demostrarlo-- asi que decirle que algo fallo solo
@@ -352,9 +353,33 @@ class PublicCaseQueryView(TemplateView):
                 self.get_context_data(form=PublicCaseQueryForm(), inactive=True)
             )
 
+        cases = list(cases)
+
+        # Un solo asunto: la pantalla de siempre. Varios: un resumen (tarjetas
+        # o tabla) y, con `?caso=<uuid>`, el detalle de uno.
+        #
+        # El `?caso=` **no se cree**: se busca entre los asuntos que esta misma
+        # consulta ya acoto a este cliente y vigentes. Uno ajeno, inexistente o
+        # que ni sea un UUID no coincide con ninguno y se ignora --se ensena el
+        # resumen--, igual que un asunto ajeno nunca aparecio en el portal.
+        selected = None
+        if len(cases) > 1 and caso:
+            selected = next(
+                (case for case in cases if str(case.pk) == str(caso).lower()),
+                None,
+            )
+
+        if len(cases) == 1:
+            mode = 'single'
+        elif selected is not None:
+            mode = 'detail'
+        else:
+            mode = 'overview'
+
         return self.render_to_response(
             self.get_context_data(
-                form=PublicCaseQueryForm(), client=client, cases=cases
+                form=PublicCaseQueryForm(), client=client, cases=cases,
+                view_mode=mode, selected_case=selected,
             )
         )
 

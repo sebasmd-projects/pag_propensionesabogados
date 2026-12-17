@@ -33,7 +33,22 @@
 {% block custom_css %}
   {{ block.super }}
   <link href="{% static 'assets/custom/css/consultar_proceso.css' %}" rel="stylesheet">
+  {% if view_mode == 'overview' %}
+    {% include 'case_manager/gestor/partials/datatables.html' %}
+  {% endif %}
 {% endblock custom_css %}
+
+{% block body_third_js %}
+  {{ block.super }}
+  {% comment %}
+    DataTables solo con 2 o mas asuntos (la tabla del resumen). Sin los botones
+    de exportar --el cliente no los necesita--, asi que tampoco pdfmake.
+  {% endcomment %}
+  {% if view_mode == 'overview' %}
+    {% include 'case_manager/gestor/partials/datatables_js.html' with no_export=True %}
+    <script src="{% static 'assets/custom/js/consultar_proceso_vistas.js' %}" defer></script>
+  {% endif %}
+{% endblock body_third_js %}
 
 {% comment %}
   `index-page` --lo que `raw.html` pone por defecto-- es el modificador de la
@@ -248,121 +263,23 @@
                 </div>
               </div>
 
-              {% for case in cases %}
-                <div class="card border-0 shadow-sm mb-4" id="asunto-{{ forloop.counter }}">
-                  <div class="card-body p-4">
+              {% if view_mode == 'single' %}
+                {% comment %}Un solo asunto: exactamente la pantalla de siempre.{% endcomment %}
+                {% for case in cases %}
+                  {% include 'case_manager/partials/case_detail.html' with position=forloop.counter total=cases|length %}
+                {% endfor %}
 
-                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
-                      <h3 class="h5 mb-0">{{ case.service_display }}
-                        {% if case.is_archived %}<span class="badge text-bg-secondary ms-1" data-portal-archived>{% trans "Archived" %}</span>{% endif %}
-                      </h3>
-                      {% if cases|length > 1 %}
-                        <span class="badge text-bg-light">
-                          {% blocktrans with number=forloop.counter total=cases|length %}Case {{ number }} of {{ total }}{% endblocktrans %}
-                        </span>
-                      {% endif %}
-                    </div>
+              {% elif view_mode == 'detail' %}
+                <p>
+                  <a class="btn btn-outline-secondary btn-sm" href="{% url 'case_manager:public_query' %}">
+                    <i class="bi bi-arrow-left me-1"></i>{% trans "Back to my cases" %}
+                  </a>
+                </p>
+                {% include 'case_manager/partials/case_detail.html' with case=selected_case position=1 total=1 %}
 
-                    {% comment %}
-                      Los cinco datos que el cliente busca primero, arriba y
-                      juntos: en que va, con que radicado, de que es, de que
-                      subtipo y bajo que contrato. La etapa y el radicado
-                      estaban antes en el bloque de detalle de abajo, y quien
-                      entraba a mirar «por donde va lo mio» tenia que bajar a
-                      buscarlos entre el despacho y la ciudad.
-                    {% endcomment %}
-                    <dl class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3 mb-0">
-                      {% include 'case_manager/partials/field.html' with label=_("Current stage / instance") value=case.public_instance %}
-                      {% if case.public_outcome %}
-                        <div class="col">
-                          <dt class="small text-uppercase text-muted fw-semibold">{% trans "Result" %}</dt>
-                          <dd class="mb-0">{% include 'case_manager/partials/outcome_badge.html' %}</dd>
-                        </div>
-                      {% endif %}
-                      {% include 'case_manager/partials/field.html' with label=_("Case number / reference") value=case.public_reference %}
-                      {% if case.area %}
-                        {% include 'case_manager/partials/field.html' with label=_("Area / case type") value=case.area_display %}
-                      {% endif %}
-                      {% if case.subtype %}
-                        {% include 'case_manager/partials/field.html' with label=_("Subtype / speciality") value=case.subtype_display %}
-                      {% endif %}
-                      {% if case.second_subtype %}
-                        {% include 'case_manager/partials/field.html' with label=_("Second sublevel") value=case.second_subtype_display %}
-                      {% endif %}
-                      {% include 'case_manager/partials/field.html' with label=_("Fee arrangement") value=case.public_mandate %}
-                      {% comment %}
-                        «¿Cuanto llevamos con esto?» es la pregunta que mas se
-                        hace por telefono, y el dato estaba solo dentro del
-                        gestor. El mes de inicio va al lado a proposito: un
-                        «2 anos y 7 meses» sin decir desde cuando no se puede
-                        comprobar.
-                      {% endcomment %}
-                      {% if case.public_start %}
-                        {% include 'case_manager/partials/field.html' with label=_("Process started") value=case.public_start|date:"m/Y" %}
-                        {% include 'case_manager/partials/field.html' with label=_("Time elapsed") value=case.public_elapsed %}
-                      {% endif %}
-                      {% include 'case_manager/partials/field.html' with label=_("Last update") value=case.updated|date:"d/m/Y" %}
-                    </dl>
-
-                    {% if case.detail_rows %}
-                      <hr class="my-4">
-                      <dl class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3 mb-0">
-                        {% comment %}
-                          Son pares que pinta la plantilla, no HTML concatenado
-                          con `innerHTML` como antes: asi el escapado de Django
-                          se aplica solo y el nombre de una entidad con un `<`
-                          deja de poder cerrar una etiqueta.
-                        {% endcomment %}
-                        {% for label, value in case.detail_rows %}
-                          {% include 'case_manager/partials/field.html' %}
-                        {% endfor %}
-                      </dl>
-                    {% endif %}
-                  </div>
-
-                  <div class="cp-stepper" role="list"
-                       aria-label="{% trans 'Case progress' %}">
-                    {% for step in case.progress %}
-                      <div class="cp-step {{ step.state }}" role="listitem"
-                           {% if step.state == 'current' %}aria-current="step"{% endif %}>
-                        <span class="cp-dot">
-                          {% if step.done %}<i class="bi bi-check-lg"></i>{% else %}{{ step.number }}{% endif %}
-                        </span>
-                        <span class="cp-label">{{ step.label }}</span>
-                      </div>
-                    {% endfor %}
-                  </div>
-
-                  {% include 'case_manager/partials/client_notes.html' %}
-
-                  <div class="card-body border-top text-center p-4">
-                    <p class="text-uppercase small text-muted mb-1">{% trans "Current status" %}</p>
-                    <p class="h4 mb-2{% if case.is_finished_with_paz_y_salvo %} text-success{% endif %}">
-                      {% if case.is_finished_with_paz_y_salvo %}<i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>{% endif %}{{ case.get_stage_display }}
-                    </p>
-                    <p class="text-muted mb-0">
-                      {% trans "Your service is advancing according to the stage shown." %}
-                    </p>
-                  </div>
-
-                  {% if case.paz_y_salvo_authorized %}
-                    <div class="card-body border-top p-4">
-                      <div class="alert alert-success mb-0">
-                        <h4 class="h6 fw-bold">
-                          <i class="bi bi-patch-check me-1"></i>{% trans "Settlement letter available" %}
-                        </h4>
-                        <p class="small">
-                          {% blocktrans %}This document is available because <b>Propensiones®</b> expressly authorized its issuance.{% endblocktrans %}
-                        </p>
-                        <a class="btn btn-success" target="_blank" rel="noopener"
-                           href="{% url 'case_manager:paz_y_salvo' case.pk %}">
-                          <i class="bi bi-printer me-1"></i>{% trans "Print settlement letter" %}
-                        </a>
-                      </div>
-                    </div>
-                  {% endif %}
-                </div>
-              {% endfor %}
+              {% else %}
+                {% include 'case_manager/partials/cases_overview.html' %}
+              {% endif %}
             {% endif %}
 
             {% include 'case_manager/partials/legal_notice.html' %}

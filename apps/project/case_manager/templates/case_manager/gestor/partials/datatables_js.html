@@ -43,12 +43,14 @@
   }
 }
 </script>
+{% if not no_export %}
 <script src="https://cdn.jsdelivr.net/npm/pdfmake@0.3.11/build/pdfmake.min.js"
         integrity="sha384-vsaIaEjAOZA6uoCQ2pryCKIc8YGpQ/0HK5krdezL4PYvnmLzrizBMDJCZulvIomS"
         crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdfmake@0.3.11/build/vfs_fonts.js"
         integrity="sha384-pkBUW1wxcm6m7ZjKDxADnNHqnz+Sx9sAL1ndsLNv/GZnWZgodPYsju1yxeyQnn0c"
         crossorigin="anonymous"></script>
+{% endif %}
 <script src="https://cdn.datatables.net/v/bs5/dt-3.1.1/af-3.1.1/b-4.1.1/cc-2.1.1/fc-6.1.0/fh-5.1.0/kt-3.1.0/r-4.1.0/rr-2.1.0/sc-3.1.0/sb-2.1.0/sl-4.1.0/datatables.min.js"
         integrity="sha384-IFBAlan3GUZYgp7gBubm7a7csvumppU9BL72na4IoLSFkyPHiQY3RsAnD6YOaFw1"
         crossorigin="anonymous"></script>

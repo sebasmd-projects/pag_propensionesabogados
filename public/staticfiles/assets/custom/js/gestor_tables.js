@@ -55,6 +55,8 @@
     // hace falta --buscar, pasar de pagina y saber cuantas hay-- y con diez
     // filas, que es lo que ocupa la tarjeta sin crecer.
     const estrecha = tabla.hasAttribute('data-dt-compact');
+    // Sin botones de exportar, declarado en la propia tabla.
+    const sinBotones = tabla.hasAttribute('data-dt-no-buttons');
 
     // El texto de tabla vacia es propio de cada tabla (`data-dt-empty`, que
     // pinta Django traducido) y no una fila con `colspan` en el tbody, que
@@ -96,7 +98,9 @@
         bottomStart: 'info',
         bottomEnd: 'paging',
       } : {
-        topStart: {
+        // `data-dt-no-buttons`: sin copiar / CSV / PDF / imprimir (portal del
+        // cliente). El resto de la tabla es igual que en el gestor.
+        topStart: sinBotones ? null : {
           buttons: {
             buttons: [
               'copy',

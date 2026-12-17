@@ -2361,3 +2361,33 @@ msgstr "asunto archivado: no se puede retirar antes de esta fecha"
 
 msgid "Archived cases"
 msgstr "Archivados"
+
+msgid "Back to my cases"
+msgstr "Volver a mis procesos"
+
+msgid "My cases"
+msgstr "Mis procesos"
+
+msgid "View"
+msgstr "Vista"
+
+msgid "Cards"
+msgstr "Tarjetas"
+
+msgid "Table"
+msgstr "Tabla"
+
+msgid "Stage %(number)s of %(total)s"
+msgstr "Etapa %(number)s de %(total)s"
+
+msgid "View details"
+msgstr "Ver detalle"
+
+msgid "There are no cases to show."
+msgstr "No hay procesos para mostrar."
+
+msgid "Available"
+msgstr "Disponible"
+
+msgid "Action"
+msgstr "Acción"

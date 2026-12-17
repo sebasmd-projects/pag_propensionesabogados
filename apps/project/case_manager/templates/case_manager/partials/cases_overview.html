@@ -1,0 +1,123 @@
+{% load i18n %}{% comment %}
+  El resumen de un cliente con varios asuntos: tarjetas (por defecto) o tabla.
+
+  Sin JavaScript se ven las tarjetas, con su enlace «Ver detalle» (`?caso=`):
+  el selector de vista y la tabla solo se activan con
+  `consultar_proceso_vistas.js`. La tabla sigue el estandar de las tablas del
+  proyecto (`[data-datatable]`, ver `gestor_tables.js`), sin botones de
+  exportar (`data-dt-no-buttons`).
+
+  Espera `cases`.
+{% endcomment %}
+<div data-case-views>
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h2 class="h5 mb-0">{% trans "My cases" %}</h2>
+    <div class="btn-group" role="group" aria-label="{% trans 'View' %}" data-view-switcher hidden>
+      <button type="button" class="btn btn-outline-primary btn-sm active" data-view-btn="cards" aria-pressed="true">
+        <i class="bi bi-grid me-1" aria-hidden="true"></i>{% trans "Cards" %}
+      </button>
+      <button type="button" class="btn btn-outline-primary btn-sm" data-view-btn="table" aria-pressed="false">
+        <i class="bi bi-table me-1" aria-hidden="true"></i>{% trans "Table" %}
+      </button>
+    </div>
+  </div>
+
+  <div data-view-panel="cards">
+    <div class="row g-3">
+      {% for case in cases %}
+        <div class="col-12 col-lg-6">
+          <div class="card border-0 shadow-sm h-100" data-case-card>
+            <div class="card-body p-4 d-flex flex-column">
+              <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                <h3 class="h6 mb-0">{{ case.service_display }}
+                  {% if case.subtype %}<span class="d-block small text-muted fw-normal">{{ case.subtype_display }}</span>{% endif %}
+                </h3>
+                <div class="d-flex flex-wrap gap-1 justify-content-end">
+                  {% if case.is_archived %}<span class="badge text-bg-secondary" data-portal-archived>{% trans "Archived" %}</span>{% endif %}
+                  {% include 'case_manager/partials/outcome_badge.html' %}
+                </div>
+              </div>
+              <p class="text-muted small mb-3">{% trans "Case number / reference" %}: <span class="fw-semibold">{{ case.public_reference }}</span></p>
+
+              <p class="mb-1 {% if case.is_finished_with_paz_y_salvo %}text-success{% endif %} fw-semibold">
+                {% if case.is_finished_with_paz_y_salvo %}<i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>{% endif %}{{ case.get_stage_display }}
+              </p>
+              <p class="small text-muted mb-1">
+                {% blocktrans with number=case.progress_position total=case.progress_total %}Stage {{ number }} of {{ total }}{% endblocktrans %}
+              </p>
+              <div class="progress mb-3" style="height: .35rem;" role="progressbar"
+                   aria-label="{% trans 'Case progress' %}"
+                   aria-valuenow="{{ case.progress_percent }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar {% if case.is_finished_with_paz_y_salvo %}bg-success{% endif %}" style="width: {{ case.progress_percent }}%;"></div>
+              </div>
+
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-auto">
+                <div class="small text-muted">
+                  {% trans "Last update" %}: {{ case.updated|date:"d/m/Y" }}
+                  {% if case.paz_y_salvo_authorized %}
+                    <div><span class="badge text-bg-success"><i class="bi bi-patch-check me-1" aria-hidden="true"></i>{% trans "Settlement letter available" %}</span></div>
+                  {% endif %}
+                </div>
+                <a class="btn btn-primary btn-sm" href="?caso={{ case.pk }}">{% trans "View details" %}</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div data-view-panel="table" hidden>
+    <div class="card border-0 shadow-sm">
+      <div class="card-body p-3">
+        <table class="table align-middle mb-0 w-100" id="tablaMisCasos"
+               data-datatable data-dt-no-buttons data-dt-order="4 desc"
+               data-dt-empty="{% trans 'There are no cases to show.' %}">
+          <thead>
+            <tr class="text-uppercase small text-muted">
+              <th scope="col">{% trans "Service" %}</th>
+              <th scope="col">{% trans "Reference" %}</th>
+              <th scope="col">{% trans "Stage" %}</th>
+              <th scope="col">{% trans "Result" %}</th>
+              <th scope="col">{% trans "Last update" %}</th>
+              <th scope="col">{% trans "Settlement letter" %}</th>
+              <th scope="col" class="text-end" data-dt-no-sort>{% trans "Action" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for case in cases %}
+              <tr>
+                <td data-search="{{ case.service_display }}">
+                  {{ case.service_display }}
+                  {% if case.is_archived %}<span class="badge text-bg-secondary ms-1">{% trans "Archived" %}</span>{% endif %}
+                  {% if case.subtype %}<div class="small text-muted">{{ case.subtype_display }}</div>{% endif %}
+                </td>
+                <td>{{ case.public_reference }}</td>
+                <td data-order="{{ case.stage }}" data-search="{{ case.get_stage_display }}">
+                  <span class="{% if case.is_finished_with_paz_y_salvo %}text-success fw-semibold{% endif %}">{{ case.get_stage_display }}</span>
+                  <div class="text-muted small">{% blocktrans with number=case.progress_position total=case.progress_total %}Stage {{ number }} of {{ total }}{% endblocktrans %}</div>
+                </td>
+                <td data-order="{{ case.public_outcome }}">{% include 'case_manager/partials/outcome_badge.html' %}</td>
+                <td data-order="{{ case.updated|date:'c' }}">{{ case.updated|date:"d/m/Y" }}</td>
+                <td data-order="{% if case.paz_y_salvo_authorized %}1{% else %}0{% endif %}">
+                  {% if case.paz_y_salvo_authorized %}
+                    <span class="badge text-bg-success">{% trans "Available" %}</span>
+                  {% else %}
+                    <span class="text-muted">—</span>
+                  {% endif %}
+                </td>
+                <td class="text-end">
+                  <a class="btn btn-primary btn-sm" href="?caso={{ case.pk }}">{% trans "View details" %}</a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {# Solo se ve si DataTables no arranca: cuando arranca pone su propio mensaje de tabla vacia. #}
+        {% if not cases %}
+          <p class="text-muted text-center py-4 mb-0" data-dt-fallback>{% trans "There are no cases to show." %}</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>

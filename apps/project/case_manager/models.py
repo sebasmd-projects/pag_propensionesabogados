@@ -817,6 +817,21 @@ class CaseModel(SoftDeleteModel):
         ]
 
     @property
+    def progress_position(self) -> int:
+        """«Etapa N»: la etapa actual contada desde 1."""
+        return self.stage + 1
+
+    @property
+    def progress_total(self) -> int:
+        """Cuantas etapas tiene el recorrido («de N»)."""
+        return len(choices.Stage.choices)
+
+    @property
+    def progress_percent(self) -> int:
+        """La barra compacta de las tarjetas, de 0 a 100."""
+        return round(self.progress_position * 100 / self.progress_total)
+
+    @property
     def is_finished_with_paz_y_salvo(self) -> bool:
         """
         Finalizado y con paz y salvo autorizado: el caso esta cerrado de verdad.
