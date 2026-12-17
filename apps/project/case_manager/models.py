@@ -690,19 +690,35 @@ class CaseModel(SoftDeleteModel):
         La comparacion es la misma; lo que cambia es que ahora la hace el
         servidor y la plantilla solo pinta.
         """
+        closed = self.is_finished_with_paz_y_salvo
         return [
             {
                 'number': value + 1,
                 'label': label,
                 'state': (
                     'done' if value < self.stage
+                    or (closed and value == self.stage)
                     else 'current' if value == self.stage
                     else ''
                 ),
-                'done': value < self.stage,
+                'done': value < self.stage or (closed and value == self.stage),
             }
             for value, label in choices.Stage.choices
         ]
+
+    @property
+    def is_finished_with_paz_y_salvo(self) -> bool:
+        """
+        Finalizado y con paz y salvo autorizado: el caso esta cerrado de verdad.
+
+        Es lo que el portal pinta en verde: la ultima etapa deja de ser «la
+        actual» (azul) y pasa a ser una etapa cumplida. Sin paz y salvo el
+        asunto sigue pendiente de cerrar y se queda como esta.
+        """
+        return (
+            self.stage == choices.Stage.FINISHED
+            and self.paz_y_salvo_authorized
+        )
 
     @property
     def paz_y_salvo_subject(self) -> str:
